@@ -1,0 +1,69 @@
+name: Fetch DBKPOP media with Playwright
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/main.yml"
+      - "scripts/fetch_media.py"
+      - "pyproject.toml"
+      - "uv.lock"
+
+permissions:
+  contents: read
+
+env:
+  TARGET_HOME_URL: https://dbkpop.com
+  TARGET_API_URL: https://dbkpop.com/wp-json/wp/v2/media?page=1&per_page=5&_embed=1
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Download the source archive instead of git-cloning. This avoids
+      # checkout failing on the repository's current object/ref format.
+      - name: Download source
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/ryujin-hue/Kpoprs/archive/${{ github.sha }}.tar.gz" \
+            --output source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Python
+        working-directory: source
+        run: uv python install 3.13
+
+      - name: Install Python dependencies
+        working-directory: source
+        run: uv sync --frozen --extra automation
+
+      - name: Install Chromium and system dependencies
+        working-directory: source
+        run: uv run --extra automation playwright install chromium --with-deps
+
+      - name: Fetch DBKPOP media
+        working-directory: source
+        env:
+          # Optional credentials. Leave the secrets unset for the public API.
+          DBKPOP_BEARER_TOKEN: ${{ secrets.DBKPOP_BEARER_TOKEN }}
+          DBKPOP_API_KEY: ${{ secrets.DBKPOP_API_KEY }}
+          # Optional proxy for Azure-hosted GitHub runner IPs.
+          PLAYWRIGHT_PROXY_SERVER: ${{ secrets.PLAYWRIGHT_PROXY_SERVER }}
+          PLAYWRIGHT_PROXY_USERNAME: ${{ secrets.PLAYWRIGHT_PROXY_USERNAME }}
+          PLAYWRIGHT_PROXY_PASSWORD: ${{ secrets.PLAYWRIGHT_PROXY_PASSWORD }}
+          OUTPUT_PATH: dbkpop-media.json
+        run: uv run --extra automation python scripts/fetch_media.py
+
+      - name: Upload response
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbkpop-media
+          path: source/dbkpop-media.json
+          if-no-files-found: ignore
+          retention-days: 7
