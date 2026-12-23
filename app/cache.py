@@ -14,19 +14,20 @@ def _clone(value: Any) -> Any:
 
 
 class TTLCache:
-    """In-memory TTL cache with single-flight protection.
+    """In-memory TTL cache with duplicate-request protection.
 
     Cloudflare Python Workers can serve requests from the same isolate on
-    different event loops. This cache avoids loop-bound asyncio primitives:
-    plain dict access is atomic on the event loop, and in-flight requests are
-    keyed by event loop id so a future is never awaited from another loop.
+    different event loops. This cache avoids loop-bound asyncio primitives and
+    never shares a Future between requests: plain dict/set access is atomic on
+    the event loop, and concurrent callers wait by polling the cache instead of
+    awaiting another request's asyncio object.
     """
 
     def __init__(self, ttl_seconds: int = 900, max_entries: int = 500) -> None:
         self.ttl_seconds = max(1, int(ttl_seconds))
         self.max_entries = max(1, int(max_entries))
         self._items: dict[str, tuple[float, Any]] = {}
-        self._inflight: dict[tuple[int, str], asyncio.Future[Any]] = {}
+        self._inflight: set[str] = set()
 
     def _purge_expired(self, now: float) -> None:
         expired = [key for key, (expires_at, _) in self._items.items() if expires_at <= now]
@@ -55,32 +56,33 @@ class TTLCache:
         self._items.clear()
         self._inflight.clear()
 
-    async def get_or_load(self, key: str, loader: Callable[[], Awaitable[Any]]) -> Any:
-        """Return a cached value or run exactly one loader for concurrent callers."""
+    async def get_or_load(
+        self,
+        key: str,
+        loader: Callable[[], Awaitable[Any]],
+        *,
+        wait_timeout: float = 30.0,
+        poll_interval: float = 0.05,
+    ) -> Any:
+        """Return a cached value or run one loader while concurrent callers wait."""
         cached = await self.get(key)
         if cached is not None:
             return cached
 
-        loop = asyncio.get_running_loop()
-        flight_key = (id(loop), key)
-        existing = self._inflight.get(flight_key)
-        if existing is not None:
-            return _clone(await asyncio.shield(existing))
+        if key in self._inflight:
+            deadline = time.monotonic() + max(0.0, wait_timeout)
+            while key in self._inflight and time.monotonic() < deadline:
+                await asyncio.sleep(poll_interval)
+                cached = await self.get(key)
+                if cached is not None:
+                    return cached
+            # The previous loader finished without a value or timed out. Fall
+            # through and load this request on its own.
 
-        future: asyncio.Future[Any] = loop.create_future()
-        self._inflight[flight_key] = future
+        self._inflight.add(key)
         try:
             value = await loader()
-        except BaseException as exc:
-            if not future.done():
-                future.set_exception(exc)
-                # Mark the exception as retrieved when nobody else is waiting.
-                future.exception()
-            raise
-        else:
             await self.set(key, value)
-            if not future.done():
-                future.set_result(value)
             return _clone(value)
         finally:
-            self._inflight.pop(flight_key, None)
+            self._inflight.discard(key)

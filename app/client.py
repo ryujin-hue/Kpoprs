@@ -243,7 +243,14 @@ class DBKpopClient:
                 )
             return data
 
-        return await self.cache.get_or_load(cache_key, load)
+        wait_timeout = max(
+            1.0,
+            float(settings.request_timeout_seconds)
+            + float(settings.connect_timeout_seconds)
+            + float(settings.upstream_min_interval_seconds)
+            + 1.0,
+        )
+        return await self.cache.get_or_load(cache_key, load, wait_timeout=wait_timeout)
 
     async def index(self) -> dict[str, Any]:
         data = await self.get("", expected=dict)
