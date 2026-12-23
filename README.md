@@ -66,3 +66,6 @@ Tests use local behavior and do not scrape DBKPOP.
 ## License
 
 No license has been added yet. Until a license is explicitly selected, all rights in this repository's original code are reserved by its owner.
+
+
+<!-- CI source archive workaround enabled. -->
