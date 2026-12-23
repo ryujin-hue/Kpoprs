@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.client import DBKpopClient, UpstreamError
 from app.config import settings
@@ -24,6 +25,15 @@ app = FastAPI(
         "Image URLs remain linked to their original hosts; this service does not rehost media."
     ),
     lifespan=lifespan,
+)
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://starpop-dwi.pages.dev"],
+    allow_methods=["GET", "OPTIONS"],
+    allow_headers=["*"],
+    max_age=86400,
 )
 
 
