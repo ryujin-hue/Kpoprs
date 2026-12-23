@@ -5,8 +5,13 @@ from urllib.parse import urljoin
 
 import httpx
 
-from cache import TTLCache
-from config import settings
+try:
+    from .cache import TTLCache
+    from .config import settings
+except ImportError:
+    # Cloudflare Python Workers loads sibling modules from the entrypoint directory.
+    from cache import TTLCache
+    from config import settings
 
 
 class UpstreamError(Exception):
