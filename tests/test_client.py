@@ -65,3 +65,29 @@ async def test_content_rejects_unknown_post_type(monkeypatch):
         await client.close()
 
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_search_passes_public_subtype_filter(monkeypatch):
+    client = DBKpopClient()
+    captured = {}
+
+    async def collection(route, **kwargs):
+        captured["route"] = route
+        captured["kwargs"] = kwargs
+        return [{"id": 7, "subtype": "girlsplanet999"}]
+
+    monkeypatch.setattr(client, "collection", collection)
+    try:
+        result = await client.search("Kim", page=2, per_page=5, subtype="girlsplanet999")
+    finally:
+        await client.close()
+
+    assert captured["route"] == "wp/v2/search"
+    assert captured["kwargs"] == {
+        "page": 2,
+        "per_page": 5,
+        "search": "Kim",
+        "extra": {"type": "post", "subtype": "girlsplanet999"},
+    }
+    assert result == [{"id": 7, "subtype": "girlsplanet999"}]
