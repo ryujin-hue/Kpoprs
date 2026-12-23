@@ -12,6 +12,7 @@ try:
 except ImportError:
     # Cloudflare Python Workers loads app/main.py as the entrypoint module.
     from client import DBKpopClient, UpstreamError
+
     from config import settings
 
 client = DBKpopClient()
