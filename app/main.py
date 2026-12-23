@@ -5,8 +5,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.client import DBKpopClient, UpstreamError
-from app.config import settings
+from client import DBKpopClient, UpstreamError
+from config import settings
 
 client = DBKpopClient()
 
