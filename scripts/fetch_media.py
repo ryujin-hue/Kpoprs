@@ -116,6 +116,9 @@ def run_fetch(playwright: Playwright) -> int:
 
     browser = playwright.chromium.launch(
         headless=True,
+        # Use the full Chromium build in new headless mode. The default
+        # headless shell is easier for bot checks to detect.
+        channel="chromium",
         args=[
             "--disable-blink-features=AutomationControlled",
             "--disable-dev-shm-usage",
