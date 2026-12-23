@@ -8,6 +8,43 @@ The project uses DBKPOP's public WordPress REST API. It does not require a DBKPO
 
 This is the initial integration layer. It discovers the WordPress REST API index and public post types at runtime. Idol/group routes are enabled only when DBKPOP exposes a matching public post type; otherwise they return an explicit `501` instead of inventing data or schemas.
 
+## Response format
+
+All endpoints return JSON with a consistent envelope.
+
+Success:
+
+```json
+{
+  "ok": true,
+  "data": [],
+  "count": 0,
+  "source": "DBKPOP"
+}
+```
+
+Error:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "UPSTREAM_TIMEOUT",
+    "message": "Upstream service timed out"
+  }
+}
+```
+
+`/media` also exposes `items` as an alias of `data` for existing consumers.
+Each media record keeps its original WordPress fields, adds `image_url` (the
+source image URL, or `null` when no usable image is present), and adds
+`attribution` (`source`, `link`, `author`) when available.
+
+Error codes include `INVALID_REQUEST`, `NOT_FOUND`, `RATE_LIMITED`,
+`NOT_SUPPORTED`, `UPSTREAM_TIMEOUT`, `UPSTREAM_CONNECTION_ERROR`,
+`UPSTREAM_ACCESS_DENIED`, `UPSTREAM_RATE_LIMITED`, `UPSTREAM_ERROR`,
+`UPSTREAM_INVALID_RESPONSE`, and `INTERNAL_ERROR`.
+
 ## Endpoints
 
 | Method | Endpoint | Purpose |
@@ -15,7 +52,9 @@ This is the initial integration layer. It discovers the WordPress REST API index
 | GET | `/` | API information |
 | GET | `/health` | Service health |
 | GET | `/sources` | Discover public namespaces and post types |
-| GET | `/search?q=&subtype=` | WordPress search; optional public subtype filter |\n| GET | `/profiles/search?q=&subtype=` | Search DBKPOP public content subtypes |\n| GET | `/profile-subtypes` | List the publicly documented search subtypes and their limitations |
+| GET | `/search?q=&subtype=` | WordPress search; optional public subtype filter |
+| GET | `/profiles/search?q=&subtype=` | Search DBKPOP public content subtypes |
+| GET | `/profile-subtypes` | List the publicly documented search subtypes and their limitations |
 | GET | `/media?page=` | Public WordPress media |
 | GET | `/galleries?page=` | FooGallery galleries, if publicly available |
 | GET | `/content/{post_type}` | Read a discovered public post type |
@@ -28,7 +67,7 @@ All collection routes accept `page` and `per_page` (maximum 50). Search routes a
 
 ## Run locally
 
-Requires Python 3.11 or newer.
+Requires Python 3.13 or newer.
 
 ```bash
 python -m venv .venv
@@ -49,6 +88,7 @@ See [`.env.example`](.env.example). The default upstream is DBKPOP's public REST
 - Read-only requests only.
 - At least one second between upstream requests.
 - Responses are cached for 15 minutes by default.
+- Concurrent requests for the same resource share one upstream call.
 - No retries or workarounds after HTTP 403 or 429.
 - Respect DBKPOP's terms, robots directives, and published access rules.
 - Preserve original image URLs, source links, and credits where supplied.
@@ -61,11 +101,8 @@ See [`.env.example`](.env.example). The default upstream is DBKPOP's public REST
 pytest
 ```
 
-Tests use local behavior and do not scrape DBKPOP.
+Tests use local mocks and do not scrape DBKPOP.
 
 ## License
 
 No license has been added yet. Until a license is explicitly selected, all rights in this repository's original code are reserved by its owner.
-
-
-<!-- CI source archive workaround enabled. -->

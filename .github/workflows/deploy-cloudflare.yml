@@ -14,31 +14,103 @@ on:
 permissions:
   contents: read
 
+env:
+  WORKER_URL: https://kpoprs-api.mlvv.workers.dev
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Download source
+      - uses: actions/checkout@v4
+
+      - name: Validate Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          curl --fail --location --retry 3 \
-            https://github.com/ryujin-hue/Kpoprs/archive/refs/heads/main.tar.gz \
-            --output source.tar.gz
-          mkdir source
-          tar -xzf source.tar.gz --strip-components=1 -C source
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN"
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Missing repository secret CLOUDFLARE_ACCOUNT_ID"
+            exit 1
+          fi
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Install Python
         run: uv python install 3.13
 
       - name: Install project and Worker tooling
-        working-directory: source
-        run: uv sync --all-groups
+        run: uv sync --frozen --all-groups
 
       - name: Deploy Kpoprs API
-        working-directory: source
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: uv run pywrangler deploy
+
+      - name: Smoke test deployed Worker
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+
+          base = "https://kpoprs-api.mlvv.workers.dev"
+          headers = {
+              "Accept": "application/json",
+              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+          }
+
+          def get(path, timeout=45):
+              req = urllib.request.Request(base + path, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout) as res:
+                      return res.status, res.headers.get("content-type", ""), res.read()
+              except urllib.error.HTTPError as err:
+                  return err.code, err.headers.get("content-type", ""), err.read()
+
+          health = None
+          for _ in range(6):
+              try:
+                  health = get("/health")
+              except Exception as exc:
+                  print("health attempt failed:", exc)
+                  health = None
+              if health and health[0] == 200:
+                  break
+              time.sleep(10)
+          if not health or health[0] != 200:
+              print("health smoke test failed", file=sys.stderr)
+              sys.exit(1)
+          body = json.loads(health[2])
+          assert body.get("ok") is True and body["data"].get("status") == "ok", body
+
+          status, content_type, raw = get("/media?page=1&per_page=5")
+          print("media status:", status, content_type)
+          if status == 500:
+              print(raw.decode("utf-8", "replace")[:500], file=sys.stderr)
+              sys.exit(1)
+          if status not in (200, 429, 502, 503, 504):
+              print("unexpected media status", status, file=sys.stderr)
+              sys.exit(1)
+          if "application/json" not in content_type:
+              print("media response is not JSON", file=sys.stderr)
+              sys.exit(1)
+          payload = json.loads(raw)
+          if status == 200:
+              assert payload.get("ok") is True and isinstance(payload.get("data"), list), payload
+          else:
+              assert payload.get("ok") is False and payload["error"].get("code"), payload
+          print("Smoke tests passed")
+          PY

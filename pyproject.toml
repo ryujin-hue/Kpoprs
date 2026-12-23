@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kpoprs"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read-only K-pop data API backed by DBKPOP's public WordPress REST API."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -26,7 +26,7 @@ line-length = 100
 target-version = "py313"
 
 [tool.ruff.lint.isort]
-known-first-party = ["cache", "config"]
+known-first-party = ["app", "cache", "client", "config", "main"]
 
 [dependency-groups]
 dev = [

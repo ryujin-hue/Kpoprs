@@ -4,8 +4,13 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+.venv-workers/
 .env
 .coverage
 dist/
 build/
 *.egg-info/
+node_modules/
+python_modules/
+.wrangler/
+pylock.toml
