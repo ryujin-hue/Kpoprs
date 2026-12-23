@@ -73,7 +73,7 @@ class DBKpopClient:
         return data
 
     async def index(self) -> dict[str, Any]:
-        data = await self.get("/")
+        data = await self.get("")
         return data if isinstance(data, dict) else {}
 
     async def discover_types(self) -> dict[str, Any]:
