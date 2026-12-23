@@ -15,7 +15,7 @@ This is the initial integration layer. It discovers the WordPress REST API index
 | GET | `/` | API information |
 | GET | `/health` | Service health |
 | GET | `/sources` | Discover public namespaces and post types |
-| GET | `/search?q=` | WordPress search |
+| GET | `/search?q=&subtype=` | WordPress search; optional public subtype filter |\n| GET | `/profiles/search?q=&subtype=` | Search DBKPOP public content subtypes |\n| GET | `/profile-subtypes` | List the publicly documented search subtypes and their limitations |
 | GET | `/media?page=` | Public WordPress media |
 | GET | `/galleries?page=` | FooGallery galleries, if publicly available |
 | GET | `/content/{post_type}` | Read a discovered public post type |
@@ -24,7 +24,7 @@ This is the initial integration layer. It discovers the WordPress REST API index
 | GET | `/groups?page=` | Group collection when a public post type exists |
 | GET | `/groups/{slug}` | Group detail when supported |
 
-All collection routes accept `page` and `per_page` (maximum 50). Search routes accept `q`.
+All collection routes accept `page` and `per_page` (maximum 50). Search routes accept `q`. The profile search supports `producex101`, `khiphop`, `girlsplanet999`, `boysplanet`, and `instagram`, based on the public WordPress search schema. These are content subtypes, not a verified complete idol/group taxonomy. Use `/media?q=` for public media records; image URLs remain on their original hosts.
 
 ## Run locally
 
