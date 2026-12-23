@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
 
 from app.client import DBKpopClient, UpstreamError
 from app.config import settings
@@ -28,7 +29,7 @@ app = FastAPI(
 
 @app.exception_handler(UpstreamError)
 async def upstream_error_handler(_, exc: UpstreamError):
-    raise HTTPException(status_code=exc.status_code, detail=exc.message)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 
 def page_args(page: int, per_page: int) -> tuple[int, int]:
@@ -111,8 +112,7 @@ async def idols(
 ) -> list[Any]:
     page, per_page = page_args(page, per_page)
     types = await client.discover_types()
-    candidates = ("idol", "idols", "artist", "artists")
-    for key in candidates:
+    for key in ("idol", "idols", "artist", "artists"):
         if key in types:
             return await client.content(key, page, per_page, q)
     raise HTTPException(
@@ -129,8 +129,7 @@ async def groups(
 ) -> list[Any]:
     page, per_page = page_args(page, per_page)
     types = await client.discover_types()
-    candidates = ("group", "groups", "kpop_group", "kpop_groups")
-    for key in candidates:
+    for key in ("group", "groups", "kpop_group", "kpop_groups"):
         if key in types:
             return await client.content(key, page, per_page, q)
     raise HTTPException(
