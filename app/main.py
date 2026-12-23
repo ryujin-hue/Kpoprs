@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+
 try:
     from workers import asgi
 except ModuleNotFoundError:
