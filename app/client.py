@@ -132,12 +132,33 @@ class DBKpopClient:
         # giving each request a fresh event loop; a module-level asyncio.Lock
         # would raise "bound to a different event loop" on the next request.
         self._upstream_locks: dict[int, asyncio.Lock] = {}
+        self._clients: dict[int, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] = {}
         self._last_request = 0.0
 
     async def close(self) -> None:
-        # Upstream requests use short-lived httpx clients, so there is no
-        # long-lived connection pool to close. Kept for API compatibility.
+        # Clients are tied to the event loop that created them and are never
+        # closed from FastAPI's per-request lifespan. Kept for API compatibility.
         return None
+
+    def _client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        loop_key = id(loop)
+        entry = self._clients.get(loop_key)
+        if entry is not None and entry[0] is loop and not entry[1].is_closed:
+            return entry[1]
+        # Keep at most a few loop-bound clients; drop stale ones without
+        # awaiting them on a loop that may already be gone.
+        if len(self._clients) >= 2:
+            for key in list(self._clients):
+                if key != loop_key:
+                    self._clients.pop(key, None)
+        client = httpx.AsyncClient(
+            timeout=self._timeout(),
+            headers={"User-Agent": "Kpoprs/0.1 (+read-only API adapter)"},
+            follow_redirects=True,
+        )
+        self._clients[loop_key] = (loop, client)
+        return client
 
     def _upstream_lock(self) -> asyncio.Lock:
         loop_key = id(asyncio.get_running_loop())
@@ -170,14 +191,9 @@ class DBKpopClient:
         async with self._upstream_lock():
             await self._throttle_locked()
             try:
-                # A short-lived client per upstream call respects the runtime
-                # lifecycle and avoids sharing connections across event loops.
-                async with httpx.AsyncClient(
-                    timeout=self._timeout(),
-                    headers={"User-Agent": "Kpoprs/0.1 (+read-only API adapter)"},
-                    follow_redirects=True,
-                ) as http:
-                    response = await http.get(url, params=params)
+                # One client per event loop: no shared pool across loops and no
+                # per-request SSL/client setup cost inside the Worker.
+                response = await self._client().get(url, params=params)
             except httpx.TimeoutException as exc:
                 raise UpstreamError(
                     504, "UPSTREAM_TIMEOUT", "Upstream service timed out"

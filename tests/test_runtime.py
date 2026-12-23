@@ -53,5 +53,6 @@ def test_no_loop_bound_asyncio_primitives_created_at_import():
     # A module-level asyncio.Lock would be bound to the first request's event
     # loop in Workers and fail on the next request in the same isolate.
     assert main.client._upstream_locks == {}
+    assert main.client._clients == {}
     assert not hasattr(main.client.cache, "_lock")
     assert main.client._last_request == 0.0
