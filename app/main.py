@@ -4,7 +4,11 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from workers import asgi
+try:
+    from workers import asgi
+except ModuleNotFoundError:
+    # The Workers runtime package is only required in the deployed environment.
+    asgi = None
 
 try:
     from .client import DBKpopClient, UpstreamError
@@ -217,4 +221,4 @@ async def find_detail(candidates: tuple[str, ...], slug: str) -> dict[str, Any]:
 
 
 # Register FastAPI as the Cloudflare Python Worker ASGI fetch handler.
-Default = asgi.entrypoint(app)
+Default = asgi.entrypoint(app) if asgi is not None else app
