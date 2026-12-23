@@ -5,8 +5,8 @@ from urllib.parse import urljoin
 
 import httpx
 
-from app.cache import TTLCache
-from app.config import settings
+from cache import TTLCache
+from config import settings
 
 
 class UpstreamError(Exception):
