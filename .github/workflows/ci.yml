@@ -13,22 +13,40 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Download the source archive instead of git-cloning. This avoids checkout
+      # failing on the repository's current object/ref format.
+      - name: Download source
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/ryujin-hue/Kpoprs/archive/${{ github.sha }}.tar.gz" \
+            --output source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
       - name: Install uv
         uses: astral-sh/setup-uv@v5
       - name: Install Python
+        working-directory: source
         run: uv python install 3.13
       - name: Install dependencies
+        working-directory: source
         run: uv sync --frozen --all-groups --extra dev
       - name: Lint
+        working-directory: source
         run: uv run --extra dev ruff check .
       - name: Test
+        working-directory: source
         run: uv run --extra dev pytest
 
   worker-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Download source
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/ryujin-hue/Kpoprs/archive/${{ github.sha }}.tar.gz" \
+            --output source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
       - name: Install uv
         uses: astral-sh/setup-uv@v5
       - name: Install Node.js
@@ -36,8 +54,11 @@ jobs:
         with:
           node-version: "22"
       - name: Install Python
+        working-directory: source
         run: uv python install 3.13
       - name: Install project and Worker tooling
+        working-directory: source
         run: uv sync --frozen --all-groups
       - name: Validate Worker bundle
+        working-directory: source
         run: uv run pywrangler deploy --dry-run
