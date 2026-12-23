@@ -52,6 +52,6 @@ def test_worker_entrypoint_import_path_with_workers_asgi_module():
 def test_no_loop_bound_asyncio_primitives_created_at_import():
     # A module-level asyncio.Lock would be bound to the first request's event
     # loop in Workers and fail on the next request in the same isolate.
-    assert main.client._rate_locks == {}
+    assert main.client._upstream_locks == {}
     assert not hasattr(main.client.cache, "_lock")
     assert main.client._last_request == 0.0

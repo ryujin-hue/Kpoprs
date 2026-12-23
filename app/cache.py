@@ -62,7 +62,7 @@ class TTLCache:
         loader: Callable[[], Awaitable[Any]],
         *,
         wait_timeout: float = 30.0,
-        poll_interval: float = 0.05,
+        poll_interval: float = 0.25,
     ) -> Any:
         """Return a cached value or run one loader while concurrent callers wait."""
         cached = await self.get(key)

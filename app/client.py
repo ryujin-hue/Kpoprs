@@ -131,7 +131,7 @@ class DBKpopClient:
         # Locks are created per event loop. Workers may reuse an isolate while
         # giving each request a fresh event loop; a module-level asyncio.Lock
         # would raise "bound to a different event loop" on the next request.
-        self._rate_locks: dict[int, asyncio.Lock] = {}
+        self._upstream_locks: dict[int, asyncio.Lock] = {}
         self._last_request = 0.0
 
     async def close(self) -> None:
@@ -139,16 +139,16 @@ class DBKpopClient:
         # long-lived connection pool to close. Kept for API compatibility.
         return None
 
-    def _rate_lock(self) -> asyncio.Lock:
+    def _upstream_lock(self) -> asyncio.Lock:
         loop_key = id(asyncio.get_running_loop())
-        lock = self._rate_locks.get(loop_key)
+        lock = self._upstream_locks.get(loop_key)
         if lock is None:
             lock = asyncio.Lock()
-            if len(self._rate_locks) >= 16:
-                for key in list(self._rate_locks):
-                    if key != loop_key and not self._rate_locks[key].locked():
-                        self._rate_locks.pop(key, None)
-            self._rate_locks[loop_key] = lock
+            if len(self._upstream_locks) >= 16:
+                for key in list(self._upstream_locks):
+                    if key != loop_key and not self._upstream_locks[key].locked():
+                        self._upstream_locks.pop(key, None)
+            self._upstream_locks[loop_key] = lock
         return lock
 
     def _timeout(self) -> httpx.Timeout:
@@ -156,43 +156,46 @@ class DBKpopClient:
         connect = min(max(0.5, float(settings.connect_timeout_seconds)), total)
         return httpx.Timeout(total, connect=connect, read=total, write=total, pool=connect)
 
-    async def _throttle(self) -> None:
-        async with self._rate_lock():
-            elapsed = time.monotonic() - self._last_request
-            wait = settings.upstream_min_interval_seconds - elapsed
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._last_request = time.monotonic()
+    async def _throttle_locked(self) -> None:
+        elapsed = time.monotonic() - self._last_request
+        wait = settings.upstream_min_interval_seconds - elapsed
+        if wait > 0:
+            await asyncio.sleep(wait)
+        self._last_request = time.monotonic()
 
     async def _fetch(self, url: str, params: dict[str, Any] | None) -> Any:
-        await self._throttle()
-        try:
-            # A short-lived client per upstream call respects the runtime
-            # lifecycle and avoids sharing connections across event loops.
-            async with httpx.AsyncClient(
-                timeout=self._timeout(),
-                headers={"User-Agent": "Kpoprs/0.1 (+read-only API adapter)"},
-                follow_redirects=True,
-            ) as http:
-                response = await http.get(url, params=params)
-        except httpx.TimeoutException as exc:
-            raise UpstreamError(
-                504, "UPSTREAM_TIMEOUT", "Upstream service timed out"
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise UpstreamError(
-                502, "UPSTREAM_CONNECTION_ERROR", "Unable to connect to upstream service"
-            ) from exc
-        except TimeoutError as exc:
-            raise UpstreamError(
-                504, "UPSTREAM_TIMEOUT", "Upstream service timed out"
-            ) from exc
-        except Exception as exc:
-            # The Workers httpx shim can raise runtime errors that are not
-            # httpx.HTTPError. Never let those become an unhandled HTTP 500.
-            raise UpstreamError(
-                502, "UPSTREAM_CONNECTION_ERROR", "Unable to connect to upstream service"
-            ) from exc
+        # Serialize upstream work per event loop: this respects DBKPOP's rate
+        # limit and keeps the Python Worker inside its CPU/memory budget when
+        # several requests arrive at the same time in one isolate.
+        async with self._upstream_lock():
+            await self._throttle_locked()
+            try:
+                # A short-lived client per upstream call respects the runtime
+                # lifecycle and avoids sharing connections across event loops.
+                async with httpx.AsyncClient(
+                    timeout=self._timeout(),
+                    headers={"User-Agent": "Kpoprs/0.1 (+read-only API adapter)"},
+                    follow_redirects=True,
+                ) as http:
+                    response = await http.get(url, params=params)
+            except httpx.TimeoutException as exc:
+                raise UpstreamError(
+                    504, "UPSTREAM_TIMEOUT", "Upstream service timed out"
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise UpstreamError(
+                    502, "UPSTREAM_CONNECTION_ERROR", "Unable to connect to upstream service"
+                ) from exc
+            except TimeoutError as exc:
+                raise UpstreamError(
+                    504, "UPSTREAM_TIMEOUT", "Upstream service timed out"
+                ) from exc
+            except Exception as exc:
+                # The Workers httpx shim can raise runtime errors that are not
+                # httpx.HTTPError. Never let those become an unhandled HTTP 500.
+                raise UpstreamError(
+                    502, "UPSTREAM_CONNECTION_ERROR", "Unable to connect to upstream service"
+                ) from exc
 
         if response.status_code == 403:
             # Do not retry or try to work around upstream access controls.
