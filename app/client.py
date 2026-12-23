@@ -123,4 +123,9 @@ class DBKpopClient:
         rest_base = item.get("rest_base")
         if not isinstance(rest_base, str) or not rest_base:
             raise UpstreamError(404, f"Post type {post_type} has no public REST route")
-        return await self.collection(f"wp/v2/{rest_base}", page=page, per_page=per_page, search=search)
+        # WordPress custom post types may use a namespace other than wp/v2.
+        rest_namespace = item.get("rest_namespace", "wp/v2")
+        if not isinstance(rest_namespace, str) or not rest_namespace.strip("/"):
+            rest_namespace = "wp/v2"
+        route = f"{rest_namespace.strip('/')}/{rest_base.strip('/')}"
+        return await self.collection(route, page=page, per_page=per_page, search=search)
