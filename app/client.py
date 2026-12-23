@@ -97,8 +97,19 @@ class DBKpopClient:
         data = await self.get(route, params)
         return data if isinstance(data, list) else [data]
 
-    async def search(self, query: str, page: int = 1, per_page: int = 20) -> list[Any]:
-        return await self.collection("wp/v2/search", page=page, per_page=per_page, search=query)
+    async def search(
+        self,
+        query: str,
+        page: int = 1,
+        per_page: int = 20,
+        subtype: str | None = None,
+    ) -> list[Any]:
+        extra: dict[str, Any] = {"type": "post"}
+        if subtype:
+            extra["subtype"] = subtype
+        return await self.collection(
+            "wp/v2/search", page=page, per_page=per_page, search=query, extra=extra
+        )
 
     async def media(self, page: int = 1, per_page: int = 20, search: str | None = None) -> list[Any]:
         return await self.collection(
