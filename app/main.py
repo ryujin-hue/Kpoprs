@@ -1,12 +1,12 @@
 from contextlib import asynccontextmanager
 from typing import Any
 
+from client import DBKpopClient, UpstreamError
+from config import settings
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-
-from client import DBKpopClient, UpstreamError
-from config import settings
+from workers import asgi
 
 client = DBKpopClient()
 
@@ -207,3 +207,7 @@ async def find_detail(candidates: tuple[str, ...], slug: str) -> dict[str, Any]:
             if isinstance(row, dict) and row.get("slug") == slug:
                 return row
     raise HTTPException(404, "No matching public profile was found")
+
+
+# Register FastAPI as the Cloudflare Python Worker ASGI fetch handler.
+Default = asgi.entrypoint(app)
