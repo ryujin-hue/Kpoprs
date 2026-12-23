@@ -3,9 +3,10 @@ import time
 from typing import Any
 from urllib.parse import urljoin
 
+import httpx
+
 from cache import TTLCache
 from config import settings
-import httpx
 
 
 class UpstreamError(Exception):
