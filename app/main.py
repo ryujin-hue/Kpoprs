@@ -1,13 +1,18 @@
 from contextlib import asynccontextmanager
 from typing import Any
 
-from client import DBKpopClient, UpstreamError
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from workers import asgi
 
-from config import settings
+try:
+    from .client import DBKpopClient, UpstreamError
+    from .config import settings
+except ImportError:
+    # Cloudflare Python Workers loads app/main.py as the entrypoint module.
+    from client import DBKpopClient, UpstreamError
+    from config import settings
 
 client = DBKpopClient()
 
