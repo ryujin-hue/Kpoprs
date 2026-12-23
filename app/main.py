@@ -72,9 +72,48 @@ async def search(
     q: str = Query(min_length=1, max_length=120),
     page: int = 1,
     per_page: int = 20,
+    subtype: str = Query(
+        default="any",
+        pattern="^(any|post|producex101|khiphop|girlsplanet999|boysplanet|instagram)$",
+    ),
 ) -> list[Any]:
     page, per_page = page_args(page, per_page)
-    return await client.search(q, page, per_page)
+    return await client.search(q, page, per_page, None if subtype == "any" else subtype)
+
+
+@app.get("/profiles/search")
+async def profile_search(
+    q: str = Query(min_length=1, max_length=120),
+    subtype: str = Query(
+        default="any",
+        pattern="^(any|producex101|khiphop|girlsplanet999|boysplanet|instagram)$",
+    ),
+    page: int = 1,
+    per_page: int = 20,
+) -> list[Any]:
+    """Search only the publicly exposed DBKPOP WordPress search subtypes."""
+    page, per_page = page_args(page, per_page)
+    return await client.search(q, page, per_page, None if subtype == "any" else subtype)
+
+
+@app.get("/profile-subtypes")
+async def profile_subtypes() -> dict[str, Any]:
+    return {
+        "source": "https://dbkpop.com/wp-json/",
+        "endpoint": "wp/v2/search",
+        "supported_subtypes": [
+            "producex101",
+            "khiphop",
+            "girlsplanet999",
+            "boysplanet",
+            "instagram",
+        ],
+        "note": (
+            "These are public WordPress search subtypes, not a verified complete idol/group "
+            "profile taxonomy. Results include source URLs; image records are available through "
+            "/media and retain their original URLs."
+        ),
+    }
 
 
 @app.get("/media")
